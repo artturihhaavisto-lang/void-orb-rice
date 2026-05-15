@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+python3 - <<'PY'
+import json
+import os
+import configparser
+
+paths = [
+    "/usr/share/applications",
+    os.path.expanduser("~/.local/share/applications"),
+]
+
+seen = set()
+
+for base in paths:
+    if not os.path.isdir(base):
+        continue
+
+    for root, _, files in os.walk(base):
+        for filename in sorted(files):
+            if not filename.endswith(".desktop"):
+                continue
+
+            path = os.path.join(root, filename)
+            parser = configparser.ConfigParser(interpolation=None, strict=False)
+            parser.optionxform = str
+
+            try:
+                parser.read(path, encoding="utf-8")
+            except Exception:
+                continue
+
+            if "Desktop Entry" not in parser:
+                continue
+
+            entry = parser["Desktop Entry"]
+            if entry.get("Type", "Application") != "Application":
+                continue
+            if entry.get("NoDisplay", "").lower() == "true":
+                continue
+            if entry.get("Hidden", "").lower() == "true":
+                continue
+
+            name = entry.get("Name", "").strip()
+            exec_line = entry.get("Exec", "").strip()
+            if not name or not exec_line:
+                continue
+
+            key = os.path.basename(path)
+            if key in seen:
+                continue
+            seen.add(key)
+
+            print(json.dumps({
+                "name": name,
+                "generic": entry.get("GenericName", "").strip(),
+                "desktop": key,
+                "path": path,
+                "icon": entry.get("Icon", "").strip(),
+                "exec": exec_line,
+            }, ensure_ascii=False))
+PY

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+search_url="https://duckduckgo.com/?q="
+
+urlencode() {
+  python3 -c 'import sys, urllib.parse; print(urllib.parse.quote_plus(sys.argv[1]))' "$1"
+}
+
+open_target() {
+  setsid xdg-open "$1" >/dev/null 2>&1 &
+}
+
+if [[ "${1:-}" == "--desktop" ]]; then
+  desktop="${2:-}"
+  [[ -n "$desktop" ]] || exit 0
+  setsid gtk-launch "$desktop" >/dev/null 2>&1 &
+  exit 0
+fi
+
+if [[ "${1:-}" == "--query" ]]; then
+  query="${2:-}"
+else
+  query="$*"
+fi
+
+query="${query#"${query%%[![:space:]]*}"}"
+query="${query%"${query##*[![:space:]]}"}"
+[[ -n "$query" ]] || exit 0
+
+if [[ "$query" =~ ^[a-zA-Z][a-zA-Z0-9+.-]*:// ]]; then
+  open_target "$query"
+elif [[ "$query" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}(/.*)?$ ]]; then
+  open_target "https://$query"
+else
+  open_target "${search_url}$(urlencode "$query")"
+fi
